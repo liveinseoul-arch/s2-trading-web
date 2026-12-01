@@ -989,4 +989,31 @@ if ($env:S2_STOP_AUDIT -eq "1") {
         "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  [RC] kw_stop_audit.py 실패: $($_.Exception.Message)" | Out-File -Append -Encoding utf8 $log
     }
 }
+# ★[2026-12-01 · CAND-2026-11-21-11 · 해달별님 「권고대로」] 정규장(09:00 – 15:30) 거래량 · 거래대금 그날분 수집 — 키움 ka10030 조회만(약 80초 · 주문 0).
+#   ★kr_daily_reg.db 에만 쓴다(멱등 · 있는 행은 안 바꾼다) · stock_cache.db 와 읽는 쪽은 바꾸지 않는다(값 사용은 별도 결재).
+#   ⚠️2026-12-01 실측 — 15:42 조회와 20:38 조회를 맞대면 거래대금은 4,144종목 전부 같고 거래량은 11종목이 더 크다(+0.18 – +26% · 원인 미확인).
+#     이 시각(EOD)에 받는 거래량은 15:30 직후 값과 몇 종목에서 다를 수 있다. rc 는 EOD rc 에 섞지 않는다. 결과 = s2_method\results\.reg_daily_last.json
+#   ★rc!=0 이면 위 재시도 설정(S2_EOD_RETRY)대로 다시 돈다(2026-12-01 키움 접속 오류 -995 가 한 번 나고 재시도에 성공).
+#   ★되돌리기 — 이 블록 위에 $env:S2_REG_DAILY_COLLECT = "0" 한 줄(또는 블록 삭제).
+if ($env:S2_REG_DAILY_COLLECT -ne "0") {
+    for ($regTry = 1; $regTry -le $retryMax; $regTry++) {
+        $regRc = 1
+        try {
+            $regRc = Invoke-Py -PyArgs @("reg_daily_collect.py") -Tag "reg_daily_collect.py"
+            "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  [RC] reg_daily_collect.py=$regRc (EOD rc 와 무관)" | Out-File -Append -Encoding utf8 $log
+        } catch {
+            "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  [RC] reg_daily_collect.py 실패: $($_.Exception.Message)" | Out-File -Append -Encoding utf8 $log
+        }
+        if ($regRc -eq 0) {
+            if ($retryOn -and $regTry -gt 1) { Write-RetryLog "reg_daily_collect.py ★시도 $regTry/$retryMax 에서 성공" }
+            break
+        }
+        if ($retryOn -and $regTry -lt $retryMax) {
+            Write-RetryLog "reg_daily_collect.py rc=$regRc — $retryWait 초 뒤 재시도 ($regTry/$retryMax)"
+            Start-Sleep -Seconds $retryWait
+        } elseif ($retryOn) {
+            Write-RetryLog "reg_daily_collect.py ★$retryMax 회 전부 실패 (rc=$regRc) — 그날 정규장 거래량이 비었다"
+        }
+    }
+}
 "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  ===== eod done =====" | Out-File -Append -Encoding utf8 $log
