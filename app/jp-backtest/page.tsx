@@ -10,7 +10,9 @@ export const metadata = {
     "일본 RS96+ 채택 구성(N225 M필터 gate)의 백테스트 연도별·월별 포트폴리오 수익률. J-Quants 생존편향 보정 데이터, 2017-09~.",
 };
 
-// 요약 수치는 detail.json 의 meta 에서 자동 (주간 갱신). 벤치마크만 정적.
+// 요약 수치 · 월별 · 연도별 표는 detail.json(meta · monthly · yearly)에서 자동 (주간 갱신). 상단 벤치마크 문구만 정적.
+// ⚠️자동 갱신 페이지에 수치 상수를 새로 박지 않는다 — 생성기(C:\quantBacktest\build_backtest_detail_json.py)에 칸을 더한다.
+//   2026-12-27 사고: 월별 · 연도별 표가 Client.tsx 상수라 2026-06 에서 멈춘 채 6개월 배포됐다.
 const m = (detail as { meta?: { total: number; cagr: number; mdd: number; sharpe: number; nTrades: number; start: string; end: string } }).meta;
 const SUMMARY = m
   ? [
