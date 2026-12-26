@@ -56,6 +56,15 @@ if ($LASTEXITCODE -ne 0) { Log "[ABORT] 백테스트 실패"; exit 1 }
 Log "[3 detail.json] start"
 & "$qb\venv\Scripts\python.exe" "$qb\build_backtest_detail_json.py" *>> $log
 Log "[3 detail.json] done (exit=$LASTEXITCODE)"
+# [2026-12-27] 생성기 자체 점검(월별 · 연도별 표의 끝 = 자산곡선 끝)이 실패하면 배포하지 않고 텔레그램으로 알린다.
+#   근거: 성과(JP) 월별 표가 2026-06 에서 멈춘 채 매주 exit 0 · push 로 6개월 지나갔다(quant_infra/2026-12/PERF_PAGES_STALE_TABLES_2026-12-27.md).
+#   되돌리기: 이 블록 삭제(종전 = 실패해도 그대로 push).
+$detailRc = $LASTEXITCODE
+if ($detailRc -ne 0) {
+    Log "[ABORT] detail.json 생성 · 점검 실패(exit=$detailRc) — push 안 함"
+    try { & "$qb\venv\Scripts\python.exe" (Join-Path $PSScriptRoot "notify_rs_telegram.py") "[성과(JP) 주간] detail.json 생성 · 점검 실패(exit=$detailRc) — 배포 안 함. 로그 scripts\jp_perf_weekly.log" *>> $log } catch { Log "[notify] FAILED: $_" }
+    exit 1
+}
 
 # [2026-08-24 · CAND-2026-08-24-305] git add/commit/push 의 rc 를 로그로 남긴다 — 로그만 더한다
 #   (f76a713 「스케줄러 ps1 rc 눈멂」 수리와 같은 계열). ps1 자신의 exit 문·제어흐름은 바꾸지 않는다.

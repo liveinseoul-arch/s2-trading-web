@@ -13,7 +13,9 @@ const MDETAIL = detail.mdetail as unknown as Record<string, { sold: SoldRow[]; h
 const YDETAIL = detail.ydetail as unknown as Record<string, { sold: SoldRow[]; held: HeldRow[]; cash?: number | null }>;
 
 // iret/imdd = 니케이225 동일 규칙(부분연도 반영, 연중 고점 대비 MDD)
-const YEARLY: { year: number; ret: number; mdd: number; iret: number; imdd: number; n: number; win: number; avg: number }[] = [
+type YRow = { year: number; ret: number; mdd: number; iret: number | null; imdd: number | null; n: number; win: number; avg: number };
+// [2026-12-27] 아래 두 상수는 예비값(7월 판)이다 — 정본은 detail.json 의 yearly · monthly(주간 생성기가 쓴다).
+const YEARLY_FALLBACK: YRow[] = [
   { year: 2017, ret: 23.8, mdd: -4.3, iret: 15.6, imdd: -4.0, n: 34, win: 32, avg: 0.5 },
   { year: 2018, ret: -11.8, mdd: -27.3, iret: -12.1, imdd: -21.1, n: 56, win: 39, avg: 2.0 },
   { year: 2019, ret: 12.7, mdd: -16.0, iret: 18.2, imdd: -9.2, n: 79, win: 18, avg: -3.4 },
@@ -26,7 +28,7 @@ const YEARLY: { year: number; ret: number; mdd: number; iret: number; imdd: numb
   { year: 2026, ret: 65.2, mdd: -12.8, iret: 39.2, imdd: -13.2, n: 71, win: 48, avg: 16.1 },
 ];
 
-const MONTHLY: Record<string, Record<number, number>> = {
+const MONTHLY_FALLBACK: Record<string, Record<number, number>> = {
   "2017": { 9: 6.1, 10: 2.7, 11: 5.9, 12: 7.3 },
   "2018": { 1: 15.5, 2: -16.4, 3: -0.2, 4: 0.0, 5: 0.0, 6: 0.0, 7: -2.9, 8: -4.2, 9: 2.6, 10: -4.0, 11: 0.0, 12: 0.0 },
   "2019": { 1: 0.0, 2: 0.0, 3: 0.6, 4: -5.5, 5: 0.2, 6: -6.4, 7: -5.0, 8: 9.6, 9: -1.4, 10: 1.3, 11: 10.4, 12: 10.1 },
@@ -38,6 +40,25 @@ const MONTHLY: Record<string, Record<number, number>> = {
   "2025": { 1: -3.2, 2: -1.3, 3: 0.4, 4: -1.2, 5: 3.5, 6: 4.0, 7: 1.5, 8: 1.6, 9: 4.0, 10: 22.8, 11: -7.1, 12: -2.7 },
   "2026": { 1: 20.6, 2: 19.7, 3: -8.2, 4: -0.3, 5: 23.4, 6: 1.4 },
 };
+
+// [2026-12-27] 생성 파일이 정본 — 화면에 숫자를 박아 두면 주간 갱신이 닿지 않는다(6월에서 멈춘 사고).
+//   지수 칸이 비면(지수 수집 실패) 같은 해 예비값을 쓴다. 생성 파일에 표가 없으면 예비값 전체를 쓴다.
+const GEN = detail as unknown as { meta?: { end?: string }; monthly?: Record<string, number>; yearly?: YRow[] };
+const YEARLY: YRow[] = GEN.yearly?.length
+  ? GEN.yearly.map((r) => {
+      const f = YEARLY_FALLBACK.find((x) => x.year === r.year);
+      return { ...r, iret: r.iret ?? f?.iret ?? null, imdd: r.imdd ?? f?.imdd ?? null };
+    })
+  : YEARLY_FALLBACK;
+const MONTHLY: Record<string, Record<number, number>> = GEN.monthly
+  ? Object.entries(GEN.monthly).reduce((acc, [ym, v]) => {
+      const [y, mo] = ym.split("-");
+      (acc[y] ??= {})[Number(mo)] = v;
+      return acc;
+    }, {} as Record<string, Record<number, number>>)
+  : MONTHLY_FALLBACK;
+const END_DAY = GEN.meta?.end ?? "2026-06-30";   // 자산곡선 마지막 날
+const LAST_YEAR = END_DAY.slice(0, 4);
 
 const TH = "px-2 py-1.5 text-right font-medium whitespace-nowrap";
 const TD = "px-2 py-1.5 text-right whitespace-nowrap tnum";
@@ -180,7 +201,7 @@ export default function JpBacktestClient() {
 
   return (
     <>
-      <Section title="연도별 성과" sub="연도를 클릭하면 그 해의 거래기록·연말 보유 현황. 2017·2026은 부분연도.">
+      <Section title="연도별 성과" sub={`연도를 클릭하면 그 해의 거래기록·연말 보유 현황. 2017·${LAST_YEAR}은 부분연도.`}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-muted">
             <thead>
@@ -206,7 +227,7 @@ export default function JpBacktestClient() {
                   <td className={`${TD} ${signClass(y.ret)}`}>{fmt(y.ret)}</td>
                   <td className={TD}>{y.mdd.toFixed(1)}</td>
                   <td className={`${TD} ${signClass(y.iret)}`}>{fmt(y.iret)}</td>
-                  <td className={TD}>{y.imdd.toFixed(1)}</td>
+                  <td className={TD}>{y.imdd == null ? "—" : y.imdd.toFixed(1)}</td>
                   <td className={TD}>{y.n}</td>
                   <td className={TD}>{y.win}</td>
                   <td className={`${TD} ${signClass(y.avg)}`}>{fmt(y.avg)}</td>
@@ -216,7 +237,7 @@ export default function JpBacktestClient() {
           </table>
         </div>
         {yd && selYear && (
-          <DetailPanel variant="year" year={selYear} title={`${selYear}년 거래기록 · ${selYear === "2026" ? "2026-06-30" : "연말"} 보유`} d={yd} />
+          <DetailPanel variant="year" year={selYear} title={`${selYear}년 거래기록 · ${selYear === LAST_YEAR ? END_DAY : "연말"} 보유`} d={yd} />
         )}
       </Section>
 
