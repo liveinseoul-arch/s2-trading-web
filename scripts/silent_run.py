@@ -11,6 +11,9 @@ PowerShell 5.1 의 stdin pipe 가 UTF-16 BOM 을 prepend 해 Python input() 이
 사용:
   python silent_run.py C:/quantBacktest/14_RS_KR_pykrx.py
   python silent_run.py C:/quantBacktest/13_RS_US_screen.py
+
+[2027-01-02 · 인계 #135] SILENT_RUN_RC=1 이면 대상이 실패(sys.exit(0 아님) · 예외)했을 때 그 코드로 끝낸다.
+  기본(미설정)은 종전 그대로 늘 0 — 그래서 런처 관문(RunPyGate)이 14_RS_KR 의 실패를 못 봤다.
 """
 import sys
 import os
@@ -41,18 +44,22 @@ def run(path):
     except SystemExit as e:
         code = e.code if e.code is not None else 0
         print(f"<<< {path} sys.exit({code})", flush=True)
+        return code if isinstance(code, int) else 1
     except Exception:
         traceback.print_exc()
         print(f"<<< {path} FAILED", flush=True)
+        return 1
+    return 0
 
 
 def main():
     if len(sys.argv) < 2:
         print("usage: silent_run.py <script1.py> [<script2.py> ...]", file=sys.stderr)
         sys.exit(2)
-    for p in sys.argv[1:]:
-        run(p)
+    rcs = [run(p) for p in sys.argv[1:]]
     print("\nsilent_run.py DONE")
+    if os.environ.get("SILENT_RUN_RC") == "1" and any(rcs):
+        sys.exit(next(rc for rc in rcs if rc))
 
 
 if __name__ == "__main__":
