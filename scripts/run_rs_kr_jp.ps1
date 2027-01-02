@@ -369,7 +369,12 @@ RunPyGate "0 append KR daily" $venvPy @("$qb\screen\append_kr_daily_cache.py")
 $env:BT_DAILY_CACHE_KR = "_bt_daily_cache_kr_live.pkl"   # Rebuild 일봉 입력을 live 로 (기본값=원본)
 RunPyGate "1 Rebuild"    $venvPy @("$qb\Rebuild_weekly_cache.py")
 Remove-Item Env:BT_DAILY_CACHE_KR -ErrorAction SilentlyContinue   # 국소 적용 — 후속 단계 오염 방지
+# ★[2027-01-02 · 인계 #135] 14_RS_KR 의 실패를 관문이 보게 한다 — silent_run.py 가 종료코드를 삼켜
+#   2027-01-01 에 시세 0건인데 exit=0 으로 지나갔다. 켜면 실패한 주에는 KR 체인이 멈추고 텔레그램이 나간다
+#   (JP 는 그대로 끝까지). ★되돌리기 — 아래 env 줄과 Remove-Item 줄을 지운다(미설정 = 종전 늘 0).
+$env:SILENT_RUN_RC = "1"
 RunPyGate "2 14_RS_KR"   "C:\Python314\python.exe" @($silent, "$qb\14_RS_KR_pykrx.py")
+Remove-Item Env:SILENT_RUN_RC -ErrorAction SilentlyContinue   # 국소 적용 — 이 단계에만
 # ★★★[2026-10-20 채택 · CAND-2026-10-20-29] ★RS 주간 3표 적재를 ★스테이징 swap 으로.
 #   ★왜 — ★종전은 ★시장별 DELETE x2–3 ★뒤에 ★청크 POST 라 ★그 사이에 죽으면
 #     ★그 시장 3표가 ★**「낡은」이 아니라 ★「빈」** 상태로 남는다(웹앱·add_etfs 가 그 공백을 읽는다).
